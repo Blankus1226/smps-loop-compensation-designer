@@ -54,7 +54,7 @@ Lr.add({ id: 'buck', group: '功率级特性', title: 'Buck：LC 双极点与 ES
 
 Lr.add({ id: 'rhpz', group: '功率级特性', title: 'Boost / Buck-Boost：右半平面零点',
   html: `<p>Boost 开关管导通时电感储能、二极管（上管）断开，<b>输出电流反而先减小</b>，之后才增大——这种“先反向后正向”就是右半平面零点（RHPZ）。它像普通零点一样让增益 +20 dB/dec，但相位却 <b>滞后</b> 90°，无法补偿。</p>
-  ${F('Boost：f<sub>RHPZ</sub> = R·D′² / (2π·L)　　Buck-Boost：f<sub>RHPZ</sub> = R·D′² / (2π·L·D)')}
+  ${F('忽略损耗时，Boost 的 f<sub>RHPZ</sub> = R·D′² / (2π·L)，Buck-Boost 的 f<sub>RHPZ</sub> = R·D′² / (2π·L·D)。下方计算含串联损耗。')}
   <p>重载（R 小）、低输入电压（D′ 小）时 RHPZ 最低，所以带宽按最差工况取 fc ≲ f<sub>RHPZ</sub>/5。电流模式也消除不了 RHPZ。</p>`,
   sl: [{ k: 'Vin', l: 'Vin', a: 2, b: 11, v: 5, u: 'V' }, { k: 'L', l: 'L', a: 1e-6, b: 1e-4, v: 10e-6, log: true, u: 'H' }, { k: 'Io', l: 'Io', a: 0.1, b: 5, v: 1, log: true, u: 'A' }],
   calc(v) {

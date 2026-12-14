@@ -17,7 +17,7 @@ CASES = [
     ('learn_nyq', 'tab=learn&lesson=nyq'), ('learn_olread', 'tab=learn&lesson=olread'), ('learn_pzwhy', 'tab=learn&lesson=pzwhy'), ('learn_olmeas', 'tab=learn&lesson=olmeas'),
     ('learn_cmidea', 'tab=learn&lesson=cmidea'), ('learn_cmt2', 'tab=learn&lesson=cmt2'), ('learn_acmin', 'tab=learn&lesson=acmin'), ('learn_cmcot', 'tab=learn&lesson=cmcot'),
     ('learn_samp', 'tab=learn&lesson=samp'), ('learn_ztr', 'tab=learn&lesson=ztr&theme=dark'), ('learn_disc', 'tab=learn&lesson=disc'), ('learn_quant', 'tab=learn&lesson=quant'),
-    ('learn_chips', 'tab=learn&lesson=chips'), ('learn_ex3', 'tab=learn&lesson=ex_acm'),
+    ('learn_chips', 'tab=learn&lesson=chips'), ('learn_ex3', 'tab=learn&lesson=ex_acm'), ('learn_mp2980', 'tab=learn&lesson=mp2980'),
 ]
 flt = sys.argv[1:]
 bad = 0

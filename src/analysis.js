@@ -3,7 +3,7 @@
 'use strict';
 const PS = G.PS, C = PS.C, TAU = 2 * Math.PI;
 
-// 环路裕度：fc（首个 |T| 由 >1 到 <1 的穿越）、PM、GM、多次穿越提示
+// fc 取最后一次向下穿越，GM 取扫描范围内离 0 dB 最近的负实轴穿越。
 PS.margins = function (Tfun, fmin, fmax, n) {
   const f = PS.logspace(fmin, fmax, n || 700), b = PS.bode(Tfun, f), m = b.mag, ph = b.ph;
   const r = { f, mag: m, ph, fc: NaN, pm: NaN, gm: Infinity, fgm: NaN, crossings: 0 };
@@ -23,14 +23,17 @@ PS.margins = function (Tfun, fmin, fmax, n) {
     r.fc = Math.pow(10, Math.log10(f[ic]) + t * (Math.log10(f[ic + 1]) - Math.log10(f[ic])));
     r.pm = pmAt(ic, t);
   }
-  const start = Math.max(ic, 0);
-  for (let i = start; i < f.length - 1; i++) {
-    const a = ph[i] + 180, c = ph[i + 1] + 180;
-    if (a > 0 && c <= 0) {
-      const t = a / (a - c);
-      r.fgm = Math.pow(10, Math.log10(f[i]) + t * (Math.log10(f[i + 1]) - Math.log10(f[i])));
-      r.gm = -(m[i] + (m[i + 1] - m[i]) * t);
-      break;
+  // 相位可在 fc 前穿过 −180°（负 GM），也可能反向穿越或继续穿过 −540°。
+  // 展开后每段相位差 ≤ 180°，段内至多有一个奇数倍 180°。
+  for (let i = 0; i < f.length - 1; i++) {
+    const a = ph[i], b = ph[i + 1];
+    if (a === b) continue;
+    const target = 180 + 360 * Math.ceil((Math.min(a, b) - 180) / 360);
+    if (target > Math.max(a, b)) continue;
+    const t = (target - a) / (b - a), gm = -(m[i] + (m[i + 1] - m[i]) * t);
+    if (Math.abs(gm) < Math.abs(r.gm)) {
+      r.gm = gm;
+      r.fgm = f[i] * Math.pow(f[i + 1] / f[i], t);
     }
   }
   return r;

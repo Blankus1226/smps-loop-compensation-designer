@@ -10,9 +10,20 @@ const kpi = (k, v, s) => `<div class="kpi"><div class="k">${k}</div><div class="
 
 UI.renderSoon = PS.debounce(() => UI.render(), 120);
 UI.render = function () {
+  UI.renderSoon.cancel();
+  clearTimeout(UI.stepTimer);
+  UI.S = null;
+  UI.sweepRows = null;
   const P = UI.P;
+  const bad = document.querySelector('#form details:not([hidden]) [data-k]:not([hidden]) input.bad');
   let R;
-  try { R = UI.R = PS.design(P); } catch (e) { $('msgs').innerHTML = `<div class="msg e"><span class="ic">✕</span><span>计算出错：${PS.esc(e.message)}</span></div>`; console.error(e); return; }
+  try {
+    R = bad ? { P, fatal: '请检查输入值和单位，参数 ' + bad.parentElement.dataset.k + ' 无效' } : PS.design(P);
+  } catch (e) {
+    R = { P, fatal: '计算出错：' + e.message };
+    console.error(e);
+  }
+  UI.R = R;
   UI.renderKpis(R); UI.renderBode(R); UI.renderGc(R); UI.renderComp(R); UI.renderTune(R); UI.renderDig(R);
   UI.stale = { sweep: true, step: true, exp: true };
   const cur = document.querySelector('nav.tabs [aria-selected="true"]').id;
@@ -27,7 +38,7 @@ UI.renderKpis = function (R) {
   h.push(kpi('占空比 D', op.D.toFixed(3), 'IL = ' + PS.fmt(op.IL, 'A') + '，ΔIL = ' + PS.fmt(op.dIL, 'A')));
   if (mg) {
     h.push(kpi('穿越频率 fc', PS.fmt(mg.fc, 'Hz'), '目标 ' + PS.fmt(R.fcTarget, 'Hz') + (P.fcAuto && !P.manual ? '（自动）' : '')));
-    h.push(kpi('相位裕度 PM', PS.fmtNum(mg.pm, 1) + '°', stPM(mg.pm) + (mg.crossings > 1 ? ' 最小 ' + mg.pmMin.toFixed(0) + '°' : '')));
+    h.push(kpi('相位裕度 PM', PS.fmtNum(mg.pm, 1) + '°', stPM(mg.pmMin) + (mg.crossings > 1 ? ' 最小 ' + mg.pmMin.toFixed(0) + '°' : '')));
     h.push(kpi('增益裕度 GM', isFinite(mg.gm) ? mg.gm.toFixed(1) + ' dB' : '∞', stGM(mg.gm) + (isFinite(mg.fgm) ? ' @' + PS.fmt(mg.fgm, 'Hz') : '')));
   } else h.push(kpi('外环', '无', '无误差放大器，比较器直接比较 FB 与 Vref'));
   h.push(kpi('LC 谐振 f0', PS.fmt(op.f0, 'Hz'), 'fESR = ' + PS.fmt(op.fesr, 'Hz')));
@@ -49,16 +60,19 @@ UI.renderKpis = function (R) {
 // Bode 图数据
 UI.bodeCfg = function (R, which) {
   const P = R.P, dig = P.impl === 'digital';
-  const f = PS.logspace(R.fmin, R.fmax, 600), S = [], Ph = [];
-  const add = (name, fn, c, dash, w) => { const b = PS.bode(fn, f); S.push({ name, color: c, dash, width: w, x: f, y: b.mag }); Ph.push({ name, color: c, dash, width: w, x: f, y: b.ph }); };
-  let mg;
+  const mg = which === 'inner' && R.inner ? R.inner.mg : R.mg;
+  const f = mg ? mg.f : PS.logspace(R.fmin, R.fmax, 600), S = [], Ph = [];
+  // 直接复用计算裕度时采样的开环曲线，图上标记与数据使用同一频率网格。
+  const add = (name, fn, c, dash, w) => {
+    const b = fn ? PS.bode(fn, f) : mg;
+    S.push({ name, color: c, dash, width: w, x: f, y: b.mag });
+    Ph.push({ name, color: c, dash, width: w, x: f, y: b.ph });
+  };
   if (which === 'inner' && R.inner) {
-    mg = R.inner.mg;
     const gi = dig ? (s => PS.dEval(R.inner.qz, s, R.ctx.Ts)) : R.ctx.Gci;
-    add('开环 Ti', R.inner.T, col(1), false, 2.5); add('对象（d→iL 采样）', R.inner.plant, col(2)); add('电流补偿器', gi, col(3));
+    add('开环 Ti', null, col(1), false, 2.5); add('对象（d→iL 采样）', R.inner.plant, col(2)); add('电流补偿器', gi, col(3));
   } else if (R.T) {
-    mg = R.mg;
-    add('开环 T', R.T, col(1), false, 2.5); add('被控对象 P', R.Pd, col(2)); add('补偿器 Gc', R.gcPlot, col(3));
+    add('开环 T', null, col(1), false, 2.5); add('被控对象 P', R.Pd, col(2)); add('补偿器 Gc', R.gcPlot, col(3));
     if (dig) { add('Gc s 域原型', R.gcIdeal, col(3), true); add('T（s 域原型）', R.Tideal, col(1), true, 1.5); }
     else if (P.roundE) { add('T（理想元件）', R.Tideal, col(1), true, 1.5); }
   } else { add('vo/vc（纹波 COT 本征环路）', s => C.sc(R.Pl(s), R.ctx.H), col(2)); }
@@ -81,13 +95,14 @@ UI.bodeCfg = function (R, which) {
 };
 UI.renderBode = function (R) {
   const sel = $('loopSel');
+  $('bode').hidden = $('png-bode').disabled = !!R.fatal;
+  if (R.fatal) { sel.hidden = true; return; }
   if (R.inner) {
     sel.hidden = false;
     if (!sel.childElementCount) sel.innerHTML = '<button type="button" data-v="outer" aria-pressed="true">电压外环</button><button type="button" data-v="inner" aria-pressed="false">电流内环</button>';
     sel.querySelectorAll('button').forEach(b => { b.onclick = () => { UI.loop = b.dataset.v; sel.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); UI.renderBode(UI.R); }; });
   } else { sel.hidden = true; UI.loop = 'outer'; }
   if (!UI.bode) UI.bode = new PS.Plot($('bode'), {});
-  if (R.fatal) return;
   UI.bode.set(UI.bodeCfg(R, UI.loop || 'outer'));
 };
 
@@ -129,6 +144,7 @@ UI.renderGc = function (R) {
 
 UI.renderComp = function (R) {
   const P = R.P, card = $('card-comp');
+  $('comp-sub').textContent = '';
   if (R.fatal || R.noLoop) { card.hidden = !R.noLoop; $('schem').innerHTML = ''; $('comp-tables').innerHTML = R.noLoop ? '<p>纹波型 COT 无误差放大器：FB 直接与 Vref 比较，DC 调节点为纹波谷值，平均输出比设定值高约半个纹波。</p>' : ''; return; }
   card.hidden = false;
   const kd = R.kd, dig = P.impl === 'digital', h = [];

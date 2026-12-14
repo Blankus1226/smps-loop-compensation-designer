@@ -34,7 +34,7 @@ Lr.extend('rhpz', {
     return [
       '已知：Boost，Vin = ' + V(v.Vin, 'V') + '，Vo = 12 V，Io = ' + V(v.Io, 'A') + '，L = ' + V(v.L, 'H') + '，C = ' + V(P.C, 'F'),
       { t: '占空比与负载电阻', f: 'D′ = 1 − D ≈ Vin/Vo，R = Vo/Io', r: 'D = ' + op.D.toFixed(4) + '，D′ = ' + op.Dp.toFixed(4) + '，R = ' + V(op.R, 'Ω') },
-      { t: 'RHPZ', f: 'f<sub>RHPZ</sub> = R·D′² / (2π·L)', r: '= ' + V(op.R, 'Ω') + ' × ' + num(op.Dp * op.Dp) + ' / (2π × ' + V(v.L, 'H') + ') = <b>' + hz(op.frhpz) + '</b>' },
+      { t: 'RHPZ', f: 'f<sub>RHPZ</sub> = (R·D′² − Rs) / (2π·L)', r: '= (' + V(op.R, 'Ω') + ' × ' + num(op.Dp * op.Dp) + ' − ' + V(op.Rs, 'Ω') + ') / (2π × ' + V(v.L, 'H') + ') = <b>' + hz(op.frhpz) + '</b>' },
       { t: '双极点也随 D′ 移动', f: 'f<sub>0</sub> = D′ / (2π√(LC))（等效电感 L/D′²）', r: 'f0 = ' + hz(op.f0) },
       { t: '可用带宽上限', f: 'fc ≤ f<sub>RHPZ</sub>/5（最低 Vin、最大 Io 时最低）', r: 'fc ≤ <b>' + hz(op.frhpz / 5) + '</b>', n: 'RHPZ 在 fRHPZ/5 处已带来 ' + PS.deg(Math.atan(0.2)).toFixed(1) + '° 相位滞后，补偿器无法抵消。' },
       { t: '物理原因', r: '占空比 d 增大 → 上管导通时间变短（D′ 变小）→ 输出电流 D′·IL 先减小 → 输出先跌，电感电流上升后才回升。', n: '所以 Boost 不能靠加大补偿器增益“强行”提高带宽，只能减小 L、提高 fs 或改用多相。' }];

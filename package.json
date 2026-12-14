@@ -8,6 +8,7 @@
   "private": true,
   "main": "electron/main.js",
   "scripts": {
+    "test": "node test/t_math.js && node test/t_regression.js && node test/t_sim.js && node test/t_learn.js",
     "prestart": "python build.py",
     "start": "electron .",
     "predist": "python build.py",

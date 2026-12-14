@@ -84,15 +84,18 @@ UI.buildForm = function () {
       } else {
         row.className = 'fr';
         const id = 'f-' + f.k;
-        row.innerHTML = `<label for="${id}">${lab(f, P)}${f.u ? `（${f.u}）` : ''}</label><input id="${id}" inputmode="decimal" value="${disp(f, P[f.k])}">`;
+        row.innerHTML = `<label for="${id}">${lab(f, P)}${f.u ? `（${f.u}）` : ''}</label><input id="${id}" inputmode="decimal">`;
         const inp = row.querySelector('input');
+        inp.value = disp(f, P[f.k]);
         const commit = live => {
-          const v = PS.parseSI(inp.value);   // 支持 4.7u、500k、10kΩ、2.2µF 等写法
-          const ok = isFinite(v) && (['stepFrom', 'IoMin', 'tcRatio'].includes(f.k) ? v >= 0 : v > 0);
+          const v = PS.parseSI(inp.value, f.u) * (f.sc || 1);
+          const ok = PS.validNumber(f.k, v);
           inp.classList.toggle('bad', !ok);
-          if (!ok) return;
-          UI.P[f.k] = v * (f.sc || 1);
-          if (!live) inp.value = disp(f, UI.P[f.k]);
+          inp.setAttribute('aria-invalid', !ok);
+          if (ok) {
+            UI.P[f.k] = v;
+            if (!live) inp.value = disp(f, v);
+          }
           UI.changed(f.k, live);
         };
         inp.addEventListener('input', () => commit(true));
@@ -123,7 +126,7 @@ UI.set = function (k, v) {
   if (k === 'mode' && v === 'cotr' && UI.P.topo !== 'buck') UI.P.topo = 'buck';
   if (k === 'topo' && v !== 'buck' && UI.P.mode === 'cotr') UI.P.mode = 'coti';
   if (k === 'mode' && (v === 'coti' || v === 'cotr')) UI.P.impl = 'analog';
-  if (k === 'mode' && v !== 'cotr' && UI.P.compType === 'none') UI.P.compType = 'auto';
+  if (UI.P.mode !== 'cotr' && UI.P.compType === 'none') UI.P.compType = 'auto';
   if (rebuild) { UI.P.manual = false; UI.buildForm(); } else UI.vis();
   UI.changed(k, false);
 };

@@ -9,8 +9,8 @@ PS.checks = function (R) {
   if (lo.ok && P.IoMin < lo.Icrit) W.push('轻载 ' + PS.fmt(P.IoMin, 'A') + ' 低于临界电流 ' + PS.fmt(lo.Icrit, 'A') + '：非同步整流会进入 DCM，CCM 模型失效（本工具按同步整流/强制 CCM 计算）');
   if (P.topo !== 'buck') {
     const w = PS.opPoint(P, P.VinMin, P.IoMax);
-    R.frhpzWorst = w.frhpz;
-    if (R.mg && R.mg.fc > w.frhpz / 5) W.push('fc = ' + PS.fmt(R.mg.fc, 'Hz') + ' 超过最差工况 RHPZ（' + PS.fmt(w.frhpz, 'Hz') + '）的 1/5，相位裕度会随工况恶化');
+    if (!w.ok) W.push('最低输入、最大负载工况不可达，RHPZ 上限仅按可达工况计算。' + w.err);
+    if (R.mg && R.mg.fc > R.frhpzWorst / 5) W.push('fc = ' + PS.fmt(R.mg.fc, 'Hz') + ' 超过最差工况 RHPZ（' + PS.fmt(R.frhpzWorst, 'Hz') + '）的 1/5，相位裕度会随工况恶化');
   }
   if (R.mg && R.mg.fc > P.fs / (dig ? 8 : 5)) W.push('fc 过高（> fs/' + (dig ? 8 : 5) + '），平均模型精度下降，开关纹波会进入环路');
   if (P.mode === 'pcmc') {
@@ -35,11 +35,13 @@ PS.checks = function (R) {
   if (dig) {
     const dg = ctx.dig, fc = R.mg ? R.mg.fc : R.fcTarget;
     R.delayLoss = 360 * fc * dg.Td;
+    if (P.tcRatio > 1 || P.tcRatio === 0) W.push('LTspice 开关网表固定在下一周期装载，无法复现零延时或多周期延时。请用内置仿真或平均模型验证该延时。');
     I.push('数字延时 Td = ' + PS.fmt(dg.Td, 's') + '（tc + D·Ts），在 fc 处损失相位 ' + R.delayLoss.toFixed(1) + '°');
     const dvPwm = P.Vin / dg.Npwm * (P.topo === 'buck' ? 1 : 1 / (op.Dp * op.Dp)), dvAdc = 1 / (dg.Kadc * ctx.H);
     R.res = { dvPwm, dvAdc };
     if (P.mode === 'vmc' && dvPwm > dvAdc) W.push('DPWM 分辨率（≈' + PS.fmt(dvPwm, 'V') + '/LSB）粗于 ADC（' + PS.fmt(dvAdc, 'V') + '/LSB），可能出现极限环振荡，请提高定时器时钟');
-    if (P.Vref >= P.adcFs) W.push('ADC 采样目标电压 Vref 不能超过 ADC 满量程');
+    if (P.Vref === P.adcFs) W.push('ADC 采样目标等于满量程，无法测量过冲');
+    if (R.qz.Qy < 12 || R.inner?.qz.Qy < 12) W.push('为防止 int64 累加溢出，已减少定点输出的小数位数，请检查量化误差');
   }
   if (P.mode === 'acm' && !dig && R.inner) {
     const g = C.abs(ctx.Gci(C.jw(P.fs))), slope = g * op.Sf, lim = P.Vm * P.fs;
@@ -71,24 +73,24 @@ PS.sweep = function (R) {
     if (R.noLoop) { row.Pb = PS.bode(s => PS.plantP(ctx, s), f); rows.push(row); continue; }
     const T = s => C.mul(C.sc(PS.plantP(ctx, s), R.kin), R.gcPlot(s));
     const mg = PS.margins(T, R.fmin, R.fmax, 400);
-    Object.assign(row, { fc: mg.fc, pm: mg.pm, gm: mg.gm, bode: { f: mg.f, mag: mg.mag, ph: mg.ph } });
+    Object.assign(row, { fc: mg.fc, pm: mg.pm, pmMin: mg.pmMin, crossings: mg.crossings, gm: mg.gm, bode: { f: mg.f, mag: mg.mag, ph: mg.ph } });
     if (P.mode === 'pcmc') row.Qp = PS.pcmcQ(op, R.ctx.Se).Qp;
     rows.push(row);
   }
   let worst = null;
-  rows.forEach(r => { if (isFinite(r.pm) && (!worst || r.pm < worst.pm)) worst = r; });
+  rows.forEach(r => { if (isFinite(r.pmMin) && (!worst || r.pmMin < worst.pmMin)) worst = r; });
   if (worst) worst.worst = true;
   return rows;
 };
 
 // 稳态初值（计数）
 PS.digInit = function (R) {
-  const P = R.P, op = R.op, dg = R.ctx.dig, Ipk = op.IL + op.dIL / 2, Iv = op.IL - op.dIL / 2;
+  const P = R.P, op = R.op, dg = R.ctx.dig, Ipk = op.IL + op.dIL / 2;
+  const pwmMax = Math.floor(P.Dmax * dg.Npwm);
   const iSamp = op.IL - op.dIL / 2;   // 周期起点（谷值附近）采样
-  if (P.mode === 'vmc') return { u0: op.D * dg.Npwm, umin: 0, umax: P.Dmax * dg.Npwm };
-  if (P.mode === 'pcmc') return { u0: (P.Ri * Ipk + R.ctx.Se * op.D * op.Ts) / dg.Kdac, umin: 0, umax: dg.dacMax };
-  void Iv;
-  return { u0: dg.Kadc * P.Ri * iSamp, umin: 0, umax: dg.adcMax, ui0: op.D * dg.Npwm, uimin: 0, uimax: P.Dmax * dg.Npwm };
+  if (P.mode === 'vmc') return { u0: op.D * dg.Npwm, umin: 0, umax: pwmMax };
+  if (P.mode === 'pcmc') return { u0: PS.clamp((P.Ri * Ipk + R.ctx.Se * op.D * op.Ts) / dg.Kdac, 0, dg.dacMax), umin: 0, umax: dg.dacMax };
+  return { u0: PS.clamp(dg.Kadc * P.Ri * iSamp, 0, dg.adcMax), umin: 0, umax: dg.adcMax, ui0: op.D * dg.Npwm, uimin: 0, uimax: pwmMax };
 };
 
 PS.genCode = function (R) {

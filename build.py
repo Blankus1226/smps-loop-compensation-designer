@@ -9,7 +9,7 @@ NAME = '环路补偿设计工具'
 JS = ['core', 'model', 'loops', 'comp', 'digital', 'analysis', 'design', 'checks', 'sim', 'netlist', 'netsw',
       'plot', 'plot2', 'schem', 'glossary', 'lsys', 'learn', 'learn_a', 'learn_b', 'learn_c', 'learn_d',
       'learn_h', 'learn_x1', 'learn_x2', 'learn_x3', 'learn_x4', 'learn_x5', 'learn_e', 'learn_e2', 'learn_e3',
-      'learn_f1', 'learn_f2', 'learn_f3', 'learn_f4', 'learn_f5', 'learn_t1', 'learn_t2', 'learn_chips',
+      'learn_f1', 'learn_f2', 'learn_f3', 'learn_f4', 'learn_f5', 'learn_t1', 'learn_t2', 'learn_chips', 'learn_mp2980',
       'ui_form', 'ui_design', 'ui_tune', 'ui_tabs', 'ui_main']
 CSS = ['style', 'style2']
 

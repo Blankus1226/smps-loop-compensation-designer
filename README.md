@@ -21,7 +21,7 @@ Everything ships as a single, dependency-free HTML file (pure JavaScript). There
 
 **Compensators**
 - Op-amp Type I / II / III, OTA (gm) Type II / III.
-- Pole/zero frequencies and RC values, rounded to E96 (R) / E24 (C). The loop is recomputed with the rounded values.
+- Pole/zero frequencies and RC values, rounded to selectable E6–E192 series (defaults E96 for R and E24 for C). The loop is recomputed with the rounded values.
 - SVG schematic with annotated component values.
 
 **Digital compensation**
@@ -45,7 +45,7 @@ Everything ships as a single, dependency-free HTML file (pure JavaScript). There
 - C code.
 
 **Learning mode**
-- 41 interactive lessons: signals & systems basics, Laplace / z-transforms, Bode asymptotes, Nyquist, averaging, PM/GM, K-factor, RHP zero, subharmonic oscillation and slope compensation, COT, sampling / ZOH / quantization, every compensator type (Type I/II/III, OTA, PI, PID, 2P2Z/3P3Z).
+- Interactive lessons cover signals & systems basics, Laplace / z-transforms, Bode asymptotes, Nyquist, averaging, PM/GM, K-factor, RHP zero, subharmonic oscillation and slope compensation, COT, sampling / ZOH / quantization, every compensator type (Type I/II/III, OTA, PI, PID, 2P2Z/3P3Z).
 - Each lesson has sliders with live Bode plots, step-by-step calculations using the current values, a table explaining the role of each pole/zero, and review questions.
 - Four complete worked design examples that can be loaded into the designer.
 - A reference table of 21 typical controller ICs, plus a check of the tool's formulas against the TPS54560 datasheet example.
@@ -104,14 +104,19 @@ test/           Node.js and Python verification scripts
 ## Tests
 
 ```bash
-node test/t_math.js     # analytic checks, K-factor targets, discretization, quantization
-node test/t_sim.js      # switching simulation vs small-signal prediction
-node test/t_learn.js    # all lessons at default / extreme slider values
+npm test                # analytic, regression, switching simulation and lesson checks
+node test/t_c.js        # compile C controllers and compare to JS (GCC, or set CC)
+python build.py         # refresh the HTML before the UI checks
 python test/t_ui.py     # headless Edge UI checks
-python test/t_spice.py  # validate exported netlists with a local LTspice install
+python test/t_spice.py avg  # LTspice frequency response
+python test/t_spice.py sw   # LTspice switching transients
 ```
 
-`t_ui.py`, `shots.py` and `t_spice.py` have hard-coded Edge and LTspice paths at the top of each file. Change them to match your machine.
+Set `EDGE_EXE` and `LTSPICE_EXE` to override the Windows paths used by the UI and circuit tests. The optional screenshot script `shots.py` has its own browser path.
+
+Gain margin uses the negative-real-axis crossing closest to 0 dB within the scanned range. The displayed crossover and phase margin use the last downward unity-gain crossing. The sweep also reports the minimum phase margin across crossings. Inspect the full response in cases with multiple crossings.
+
+For ripple-based COT, large load steps can cause repeated comparator triggers. Compare the switching waveforms directly in this case. The LTspice switching netlist loads the controller on the next PWM edge. Use the built-in simulation or averaged model for zero or multi-cycle delays.
 
 ## Disclaimer
 

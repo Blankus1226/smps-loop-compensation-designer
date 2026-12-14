@@ -50,7 +50,7 @@ Lr.add({ id: 'cmidea', group: G4, title: '电流模式为什么好补偿：把 L
       { t: '直流增益', f: P.topo === 'boost' ? 'K<sub>dc</sub> = R·D′/(2Ri)' : 'K<sub>dc</sub> = R/Ri', r: num(sm.Kdc) + '（' + dB(sm.Kdc) + '）' },
       { t: '负载极点', f: P.topo === 'boost' ? 'f<sub>p</sub> = 2/(2π·R·C)' : 'f<sub>p</sub> = 1/(2π·R·C)', r: '<b>' + hz(sm.wp / TAU) + '</b>' },
       { t: 'ESR 零点', f: 'f<sub>ESR</sub> = 1/(2π·Rc·C)', r: hz(op.fesr) },
-      P.topo === 'boost' ? { t: 'RHPZ', f: 'f<sub>RHPZ</sub> = R·D′²/(2πL)', r: hz(op.frhpz) + '（电流模式无法消除）' } : { t: 'Buck 无 RHPZ', r: '—' },
+      P.topo === 'boost' ? { t: 'RHPZ', f: 'f<sub>RHPZ</sub> = (R·D′² − Rs)/(2πL)', r: hz(op.frhpz) + '（电流模式无法消除）' } : { t: 'Buck 无 RHPZ', r: '—' },
       { t: 'fp 以上的增益（与负载无关）', f: '|v̂o/v̂c| ≈ K<sub>dc</sub>·f<sub>p</sub>/f = ' + (P.topo === 'boost' ? 'D′/(2π·Ri·C·f)' : '1/(2π·Ri·C·f)'), r: '在 10·fp = ' + hz(f1) + '：简化 ' + dB(simp) + '，完整模型 ' + dB(full), n: '两者接近说明简化模型可用来手算；接近 fs/2 时差异主要来自采样双极点。' },
       { t: '采样双极点', f: 'Q<sub>p</sub> = 1/[π(m<sub>c</sub>D′ − 0.5)]', r: 'Qp = ' + (r.q.Qp > 0 ? r.q.Qp.toFixed(3) : '<0') + ' → ' + (r.q.Qp > 0 && r.q.Qp < 2 ? 'fs/2 附近相位跌落可控' : '需要调整斜坡') }];
   },

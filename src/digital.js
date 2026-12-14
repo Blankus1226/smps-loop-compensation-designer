@@ -58,14 +58,26 @@ function reduce(dc) {
    强制 Σa = 0 使积分极点精确落在 z=1。 */
 PS.quantize = function (dc, opt) {
   const mx = Math.max(...dc.b.map(Math.abs), ...dc.a.map(Math.abs));
-  let Q = Math.min(30 - Math.max(0, Math.ceil(Math.log2(mx + 1e-12))), opt && opt.Qmax || 28);
-  Q = Math.max(Q, 8);
+  const Q = Math.max(0, Math.min(30 - Math.max(0, Math.ceil(Math.log2(mx + 1e-12))), opt?.Qmax ?? 28));
   const S = Math.pow(2, Q);
   const bq = dc.b.map(x => Math.round(x * S)), aq = dc.a.map(x => Math.round(x * S));
   aq[0] = S;
   let sum = 0; for (let i = 0; i < aq.length - 1; i++) sum += aq[i];
   aq[aq.length - 1] = -sum;                          // 精确积分
-  const r = { Q, Qy: 12, bq, aq, b: bq.map(x => x / S), a: aq.map(x => x / S) };
+  if (![...bq, ...aq].every(x => Number.isInteger(x) && x >= -2147483648 && x <= 2147483647))
+    throw new RangeError('补偿器系数超出 int32 范围，请检查穿越频率和极零点');
+  let Qy = 12;
+  if (opt?.eMax !== undefined) {
+    // 按满量程误差、限幅后的输出估算所有乘积绝对值之和，保证中间累加也不会溢出。
+    const sumAbs = a => a.reduce((sum, x) => sum + BigInt(Math.abs(x)), 0n);
+    const bound = sumAbs(bq) * BigInt(opt.eMax) + sumAbs(aq.slice(1)) * BigInt(opt.uMax);
+    while (Qy > 0 && (bound << BigInt(Qy)) >= (1n << 63n)) Qy--;
+    if (bound >= (1n << 63n)) {
+      if (Q > 0) return PS.quantize(dc, { ...opt, Qmax: Q - 1 });
+      throw new RangeError('定点累加超出 int64 范围');
+    }
+  }
+  const r = { Q, Qy, bq, aq, b: bq.map(x => x / S), a: aq.map(x => x / S) };
   r.err = dc.b.map((x, i) => x === 0 ? 0 : Math.abs((r.b[i] - x) / x));
   r.minBits = bq.map(x => x === 0 ? 0 : Math.floor(Math.log2(Math.abs(x))) + 1);
   return r;
@@ -76,7 +88,8 @@ PS.FixedCtrl = function (qz, umin, umax, u0) {
   const n = qz.aq.length, Q = BigInt(qz.Q), Qy = BigInt(qz.Qy);
   const B = qz.bq.map(BigInt), A = qz.aq.map(BigInt);
   const lo = BigInt(Math.round(umin)) << Qy, hi = BigInt(Math.round(umax)) << Qy;
-  const e = new Array(n).fill(0n), u = new Array(n).fill(BigInt(Math.round(u0 * 2 ** qz.Qy)));
+  const init = BigInt(Math.round(PS.clamp(u0, umin, umax))) << Qy;
+  const e = new Array(n).fill(0n), u = new Array(n).fill(init);
   return {
     step(err) {
       for (let i = n - 1; i > 0; i--) e[i] = e[i - 1];
@@ -110,14 +123,15 @@ PS.cCode = function (name, qz, umin, umax, note) {
   L.push('');
   L.push('/* 初始化：u0 为期望的初始输出（计数），e 清零 */');
   L.push('static inline void ' + name + '_init(' + name + '_t *c, int32_t u0) {');
-  L.push('    for (int i = 0; i < ' + n + '; i++) { c->e[i] = 0; c->u[i] = (int64_t)u0 << ' + up + '_QY; }');
+  L.push('    if (u0 < ' + up + '_UMIN) u0 = ' + up + '_UMIN; else if (u0 > ' + up + '_UMAX) u0 = ' + up + '_UMAX;');
+  L.push('    for (int i = 0; i < ' + n + '; i++) { c->e[i] = 0; c->u[i] = (int64_t)u0 * (INT64_C(1) << ' + up + '_QY); }');
   L.push('}');
   L.push('/* 每个控制周期调用一次：err = 参考码 − ADC 码，返回限幅后的输出（计数） */');
   L.push('static inline int32_t ' + name + '_step(' + name + '_t *c, int32_t err) {');
   L.push('    for (int i = ' + N + '; i > 0; i--) c->e[i] = c->e[i - 1];');
   L.push('    c->e[0] = err;');
   L.push('    int64_t acc = 0;');
-  L.push('    for (int i = 0; i <= ' + N + '; i++) acc += (int64_t)' + name + '_B[i] * ((int64_t)c->e[i] << ' + up + '_QY);');
+  L.push('    for (int i = 0; i <= ' + N + '; i++) acc += (int64_t)' + name + '_B[i] * c->e[i] * (INT64_C(1) << ' + up + '_QY);');
   L.push('    for (int i = 1; i <= ' + N + '; i++) acc -= (int64_t)' + name + '_A[i] * c->u[i - 1];');
   L.push('    int64_t y = acc >> ' + up + '_Q;          /* 要求编译器对有符号数做算术右移（GCC/Clang/TI/Keil 均是） */');
   L.push('    const int64_t lo = (int64_t)' + up + '_UMIN << ' + up + '_QY, hi = (int64_t)' + up + '_UMAX << ' + up + '_QY;');

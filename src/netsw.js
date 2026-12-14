@@ -52,6 +52,7 @@ PS.netSw = function (R) {
     }
   } else {
     // 采样保持 τ = 300Ω·1pF = 0.3 ns，脉宽 8 ns；用 Gear 积分避免梯形法在刚性 RC 上振铃导致保持值出错
+    if (P.tcRatio > 1 || P.tcRatio === 0) L.push('* WARNING: switching netlist loads on the next PWM edge. Use the averaged model for zero or multi-cycle delay.');
     L.push('.model SWSH SW(Ron=300 Roff=1e12 Vt=0.5 Vh=-0.1)', '.options method=gear');
     let ph = 0;
     // 采样时刻：PWM 周期起点前 tc（tc = Ts 时即本周期起点），各相间隔 20 ns

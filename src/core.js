@@ -90,14 +90,17 @@ PS.fmt = function (v, unit, sig) {
 };
 PS.fmtNum = (v, d) => (v === undefined || isNaN(v)) ? '—' : (isFinite(v) ? v.toFixed(d === undefined ? 1 : d) : '∞');
 const MUL = { f: 1e-15, p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, 'μ': 1e-6, m: 1e-3, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
-PS.parseSI = function (str) {
+PS.parseSI = function (str, unit) {
   if (typeof str === 'number') return str;
-  const s = String(str).trim().replace(/,/g, '');
-  const m = s.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(meg|MEG|[fpnuµμmkKMG])?/);
+  const s = String(str).trim();
+  // 整个输入必须匹配，避免把 1e-、4.7uFabc 等截断成有效数值。
+  const m = s.match(/^([-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(meg|Meg|MEG|[fpnuµμmkKMG])?\s*(V\/A|Hz|V|A|H|F|Ω|[Oo]hms?|S|bit|°|%)?$/);
   if (!m) return NaN;
-  let v = parseFloat(m[1]);
+  const suffix = /^ohms?$/i.test(m[3]) ? 'Ω' : m[3];
+  if (suffix && unit !== undefined && suffix !== unit.split(' ')[0]) return NaN;
+  let v = Number(m[1].replace(/,/g, ''));
   if (m[2]) v *= /meg/i.test(m[2]) ? 1e6 : MUL[m[2]];
-  return v;
+  return Number.isFinite(v) ? v : NaN;
 };
 
 // ---------- E 系列 ----------
@@ -119,7 +122,12 @@ PS.roundE = function (v, series) {
 
 // ---------- 杂项 ----------
 PS.esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-PS.debounce = (fn, ms) => { let t = null; return function () { const a = arguments; clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms); }; };
+PS.debounce = (fn, ms) => {
+  let t;
+  const run = (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  run.cancel = () => clearTimeout(t);
+  return run;
+};
 PS.clone = o => JSON.parse(JSON.stringify(o));
 
 })(typeof window !== 'undefined' ? window : globalThis);

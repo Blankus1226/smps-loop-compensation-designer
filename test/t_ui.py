@@ -1,16 +1,17 @@
 # 界面交互自检：Edge 无头加载 HTML，注入脚本遍历 预设×模式×标签页、手动微调、JSON 往返、主题，
 # 结果写入 <pre id="ui-result">，用 --dump-dom 取回。python test/t_ui.py
-import subprocess, tempfile, shutil, pathlib, sys, re, json, html as H
+import subprocess, tempfile, shutil, pathlib, sys, re, json, os, html as H
 sys.stdout.reconfigure(encoding='utf-8')
-EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+EDGE = os.environ.get('EDGE_EXE', r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 here = pathlib.Path(__file__).resolve().parent
 src = (here.parent / 'dist' / '环路补偿设计工具.html').read_text(encoding='utf-8')
 probe = r'''
 <script>
 window.addEventListener('error', e => (window.__errs = window.__errs || []).push(String(e.message)));
+window.addEventListener('unhandledrejection', e => (window.__errs = window.__errs || []).push(String(e.reason)));
 window.addEventListener('load', () => setTimeout(async () => {
   const UI = PS.UI, out = [], errs = () => (window.__errs || []).length, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const chk = (name, fn) => { try { const r = fn(); out.push([name, r === false ? 'FAIL' : 'ok', String(r)]); } catch (e) { out.push([name, 'ERR', e.message]); } };
+  const chk = (name, fn) => { try { const r = fn(); out.push([name, r === true ? 'ok' : 'FAIL', String(r)]); } catch (e) { out.push([name, 'ERR', e.message]); } };
   const tabs = ['design', 'sweep', 'step', 'export', 'learn', 'gloss'];
   for (let i = 0; i < PS.PRESETS.length; i++) {
     UI.load(PS.preset(i));
@@ -40,17 +41,43 @@ window.addEventListener('load', () => setTimeout(async () => {
   const inp = document.getElementById('f-L'); inp.value = '10u'; inp.dispatchEvent(new Event('change'));
   chk('输入 10u', () => Math.abs(UI.P.L - 10e-6) < 1e-12);
   inp.value = 'abc'; inp.dispatchEvent(new Event('change')); chk('非法输入标红', () => inp.classList.contains('bad') && Math.abs(UI.P.L - 10e-6) < 1e-12);
+  chk('无效参数隐藏旧曲线', () => !!UI.R.fatal && document.getElementById('bode').hidden && document.getElementById('png-bode').disabled);
+  UI.tab('tb-sweep'); UI.tab('tb-step'); UI.tab('tb-export');
+  chk('无效参数清除旧仿真与扫描并阻止保存', () => UI.S === null && document.getElementById('step-plot').hidden &&
+    document.getElementById('sweep-bode').hidden && document.querySelectorAll('#exp-btns .pri:enabled').length === 0);
+  UI.tab('tb-design');
+  inp.value = '10uH'; inp.dispatchEvent(new Event('change'));
+  chk('修正输入后恢复计算', () => !UI.R.fatal && !document.getElementById('bode').hidden);
   const js = UI.EXPORTS[0][2](); UI.load(PS.preset(3)); const o = JSON.parse(js); UI.load(o);
   chk('JSON 往返', () => Math.abs(UI.P.L - 10e-6) < 1e-12 && UI.P.manual === true);
+  const previous = UI.P;
+  chk('拒绝错误 JSON 且保留当前设计', () => {
+    try { UI.load({ L: '10uH', mode: 'invalid' }); return false; } catch { return UI.P === previous && !UI.R.fatal; }
+  });
+  UI.load({ ...PS.preset(3), compType: 'none' });
+  UI.set('topo', 'boost');
+  chk('切换拓扑退出无 EA 模式', () => UI.P.mode === 'coti' && UI.P.compType === 'auto');
+  UI.load(PS.preset(0)); UI.tab('tb-step');
+  UI.load({ ...PS.preset(0), Vo: 13 }); await sleep(80);
+  chk('切换到不可达工况取消旧仿真', () => UI.S === null && document.getElementById('step-plot').hidden);
+  UI.load({ ...PS.preset(0), stepFrom: 1, stepTo: 0.5 }); await sleep(100);
+  chk('反向阶跃标注卸载过冲', () => document.getElementById('step-kpis').textContent.includes('卸载过冲') &&
+    UI.S.up.dv > 0 && UI.S.down.dv < 0);
+  UI.tab('tb-design'); UI.load(PS.preset(0));
   UI.setTheme('dark'); chk('深色主题', () => document.documentElement.dataset.theme === 'dark'); UI.setTheme('light');
-  UI.tab('tb-learn'); for (const l of PS.Learn.L) { PS.Learn.cur = l.id; PS.Learn.show(); chk('课程 ' + l.id, () => document.querySelector('#ls-plot canvas') !== null); }
+  UI.tab('tb-learn'); for (const l of PS.Learn.L) {
+    PS.Learn.cur = l.id; PS.Learn.show();
+    chk('课程 ' + l.id, () => document.querySelector('#lesson h2').textContent === l.title &&
+      (l.noPlot ? !!document.querySelector('#lesson .talk').textContent.trim() : !!document.querySelector('#ls-plot canvas')));
+  }
   chk('术语注释数', () => document.querySelectorAll('abbr.t').length > 30);
+  await sleep(150);
   chk('无 JS 报错', () => errs() === 0 || (window.__errs || []).join(' | '));
   const pre = document.createElement('pre'); pre.id = 'ui-result'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
 }, 300));
 </script>'''
 f = here / '_ui_probe.html'
-f.write_text(src.replace('</body>', probe + '</body>'), encoding='utf-8')
+f.write_text(src.replace('</head>', probe + '</head>', 1), encoding='utf-8')
 prof = tempfile.mkdtemp(prefix='lcd_ui_')
 try:
     r = subprocess.run([EDGE, '--headless=new', '--disable-gpu', '--no-first-run', f'--user-data-dir={prof}', '--window-size=1500,1200',

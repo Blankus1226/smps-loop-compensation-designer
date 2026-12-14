@@ -25,7 +25,7 @@ UI.save = function (name, content, b64) {
   UI.toast('已下载：' + name);
 };
 UI.savePng = function (plot, name) {
-  if (!plot) return;
+  if (!plot || !UI.R || UI.R.fatal || plot.host.hidden) return;
   const P = UI.P, title = PS.TOPOS[P.topo] + ' · ' + PS.MODES[P.mode] + '  Vin=' + PS.fmt(P.Vin, 'V') + ' Vo=' + PS.fmt(P.Vo, 'V') + ' Io=' + PS.fmt(P.Io, 'A') + ' fs=' + PS.fmt(P.fs, 'Hz');
   UI.save(name, plot.png(title).split(',')[1], true);
 };
@@ -59,7 +59,7 @@ UI.setTheme = function (t) {
 };
 
 UI.load = function (P) {
-  UI.P = Object.assign(PS.clone(PS.DEFAULTS), P); UI.tuneKey = null;
+  UI.P = PS.importParams(P); UI.tuneKey = null;
   UI.buildForm(); UI.render();
 };
 
@@ -92,7 +92,7 @@ UI.init = function () {
   $('file-in').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     const rd = new FileReader();
-    rd.onload = () => { try { const o = JSON.parse(rd.result); delete o._tool; delete o._ver; UI.load(o); UI.toast('已载入 ' + f.name); } catch (err) { UI.toast('JSON 解析失败：' + err.message); } };
+    rd.onload = () => { try { UI.load(JSON.parse(rd.result)); UI.toast('已载入 ' + f.name); } catch (err) { UI.toast('JSON 导入失败：' + err.message); } };
     rd.readAsText(f, 'utf-8'); e.target.value = '';
   };
   UI.stale = {};

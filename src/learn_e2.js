@@ -26,7 +26,7 @@ Lr.designSteps = function (R) {
   st.push('二、功率级特征频率');
   st.push({ t: 'LC 谐振', f: P.topo === 'buck' ? 'f0 = 1/(2π√(LC))' : 'f0 = D′/(2π√(LC))', r: 'f0 = <b>' + hz(op.f0) + '</b>' });
   st.push({ t: 'ESR 零点', f: 'fESR = 1/(2π·Rc·C)', r: 'fESR = ' + hz(op.fesr) });
-  if (P.topo !== 'buck') st.push({ t: '右半平面零点', f: P.topo === 'boost' ? 'fRHPZ = R·D′²/(2πL)' : 'fRHPZ = R·D′²/(2πL·D)', r: '标称 ' + hz(op.frhpz) + '，最差工况（Vin 最低、Io 最大）' + hz(R.frhpzWorst) });
+  if (P.topo !== 'buck') st.push({ t: '右半平面零点', f: P.topo === 'boost' ? 'fRHPZ = (R·D′² − Rs)/(2πL)' : 'fRHPZ = [(Vin + Vo)·D′/IL − Rs]/(2πL)', r: '标称 ' + hz(op.frhpz) + '，可达工况最低值 ' + hz(R.frhpzWorst) });
   if (P.mode === 'pcmc') {
     const q = PS.pcmcQ(op, R.ctx.Se);
     st.push({ t: '峰值电流模式斜坡', f: 'Sn = Ri·Von/L，Sf = Ri·Voff/L，Se = (Se/Sf)·Sf，mc = 1 + Se/Sn，Qp = 1/[π(mc·D′ − 0.5)]', r: 'Sn = ' + V(op.Sn, 'V/s') + '，Sf = ' + V(op.Sf, 'V/s') + '，Se = ' + V(R.ctx.Se, 'V/s') + '，mc = ' + q.mc.toFixed(3) + '，<b>Qp = ' + (q.Qp > 0 ? q.Qp.toFixed(3) : '<0') + '</b>' });
@@ -44,7 +44,7 @@ Lr.designSteps = function (R) {
   st.push((dig ? '四' : '三') + '、外环' + (R.noLoop ? '（无误差放大器）' : '补偿器'));
   if (R.noLoop) { st.push({ t: '结果', r: '纹波型 COT 直接比较 FB 与 Vref，没有外环补偿器' }); return st; }
   const fc = R.fcTarget, s = C.jw(fc), Pm = C.abs(R.Pd(s)), kd = R.kd;
-  st.push({ t: '选 fc', f: P.fcAuto ? (dig ? 'fs/20' : P.mode === 'cotr' ? 'fs/20' : 'fs/10') + (P.topo !== 'buck' ? '，且 ≤ 最差 fRHPZ/5' : '') + (P.mode === 'vmc' ? '，且 ≥ 3·f0' : '') + (P.mode === 'acm' ? '，且 ≤ fci/5' : '') : '手动指定', r: 'fc = <b>' + hz(fc) + '</b>' });
+  st.push({ t: '选 fc', f: P.fcAuto ? 'fc ≤ ' + (dig || P.mode === 'cotr' ? 'fs/20' : 'fs/10') + (P.topo !== 'buck' ? '，且 ≤ 最差 fRHPZ/5' : '') + (P.mode === 'vmc' ? '，尽量 ≥ 3·f0' : '') + (P.mode === 'acm' ? '，且 ≤ fci/5' : '') : '手动指定', r: 'fc = <b>' + hz(fc) + '</b>' });
   st.push({ t: '设计用对象 P(fc)', f: dig ? 'P = Kadc·H·Gvc(s)，含延时 e<sup>−sTd</sup>（码/码）' : P.mode === 'vmc' ? 'P = Gvd(s)/Vm' : P.mode === 'acm' ? 'P = v̂o/îref（电流内环已闭合）' : 'P = v̂o/v̂c（电流环已闭合）', r: '|P| = ' + num(Pm) + '（' + Lr.db(Pm) + '），∠P = ' + dg(kd.phPlant) });
   if (P.method === 'classic' && kd.K === undefined && !P.manual) st.push({ t: '经典放置', r: 'fz1 = 0.5·f0，fz2 = f0，fp1 = fESR（不低于 1.5fc），fp2 = fs/2' });
   else if (P.manual) st.push({ t: '手动极零点', r: PS.pzList(kd.cp).map(x => x.k + ' ' + hz(x.f)).join('，') });

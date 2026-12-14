@@ -33,7 +33,8 @@ PS.opPoint = function (P, Vin, Io) {
   const LC = Math.sqrt(P.L * P.C);
   op.f0 = (t === 'buck' ? 1 : Dp) / (2 * Math.PI * LC);
   op.fesr = 1 / (2 * Math.PI * P.Rc * P.C);
-  op.frhpz = t === 'buck' ? Infinity : (t === 'boost' ? op.R * Dp * Dp / (2 * Math.PI * P.L) : op.R * Dp * Dp / (2 * Math.PI * P.L * op.D));
+  // Gvd 的分子为 Zp·[a·βi − (Rs+sL)·b2]，保留与直流工作点相同的损耗。
+  op.frhpz = t === 'buck' ? Infinity : (op.a * op.bi / op.b2 - Rs) / (2 * Math.PI * P.L);
   op.dcm = IL < op.dIL / 2;               // 非同步整流时会进入 DCM
   op.Icrit = (t === 'buck' ? 1 : Dp) * op.dIL / 2;   // 对应的临界输出电流
   return op;
@@ -60,12 +61,17 @@ PS.Pcotr = function (op, P, s, H) {
 };
 PS.cotrQ = (op, P) => { const x = P.Rc * P.C / op.Ton - 0.5; return x > 0 ? 1 / (Math.PI * x) : -Infinity; };
 
+// Zp = R ∥ (Rc + 1/sC)，消去 1/s 后 s=0 也可直接求值。
+function parallelZ(op, P, s) {
+  return C.div(C.sc(C.addr(C.sc(s, P.Rc * P.C), 1), op.R),
+    C.addr(C.sc(s, (op.R + P.Rc) * P.C), 1));
+}
+
 // 功率级两行
 PS.rows = function (op, P, s) {
   const ZL = C.addr(C.sc(s, P.L), op.Rs);
-  // Zp = R ∥ (Rc + 1/sC)
-  const sC = C.sc(s, P.C), Zc = C.add(C.of(P.Rc), C.inv(sC));
-  const Zp = C.div(C.sc(Zc, op.R), C.addr(Zc, op.R));
+  const Zc = s.re === 0 && s.im === 0 ? C.of(Infinity) : C.addr(C.inv(C.sc(s, P.C)), P.Rc);
+  const Zp = parallelZ(op, P, s);
   return {
     Zp, Zc,
     r1: [ZL, C.of(op.bv), C.of(-op.a)],
@@ -77,9 +83,15 @@ PS.rows = function (op, P, s) {
 /* 解三行方程。r3 为调制律行（3 个复数），kvc 为 vc 的系数。
    返回 vo/vc、iL/vc、d/vc 以及开环（vc 固定）输出阻抗 Zo=−vo/io。 */
 PS.solve = function (op, P, s, r3, kvc) {
-  const w = PS.rows(op, P, s), A = [w.r1, w.r2, r3];
-  const [xv, xi] = PS.solveC(A, [[C.ZERO, C.ZERO, kvc], [C.ZERO, w.io2, C.ZERO]]);
-  return { vo: xv[1], iL: xv[0], d: xv[2], Zo: C.neg(xi[1]), Zp: w.Zp };
+  // 展开第三行的余子式，两个激励共用一个行列式。避免在每个扫频 / FFT 点分配矩阵并消元。
+  const ZL = C.addr(C.sc(s, P.L), op.Rs), Zp = parallelZ(op, P, s);
+  const Ni = C.addr(C.sc(Zp, op.bv * op.b2), op.a);
+  const Nv = C.mul(Zp, C.sub(C.of(op.a * op.bi), C.sc(ZL, op.b2)));
+  const Nd = C.add(ZL, C.sc(Zp, op.bv * op.bi));
+  const det = C.add(C.add(C.mul(r3[0], Ni), C.mul(r3[1], Nv)), C.mul(r3[2], Nd));
+  const drive = C.div(kvc, det);
+  const Zo = C.div(C.mul(Zp, C.add(C.mul(ZL, r3[2]), C.sc(r3[0], op.a))), det);
+  return { vo: C.mul(Nv, drive), iL: C.mul(Ni, drive), d: C.mul(Nd, drive), Zo, Zp };
 };
 // 占空比直接驱动：Gvd、Gid
 PS.Gvd = function (op, P, s) {

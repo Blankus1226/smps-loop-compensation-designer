@@ -28,10 +28,16 @@ for (const c of cases) {
     let pmin = Infinity; S.pred.t.forEach((t, i) => { if (t >= S.T1 && t < S.T2) pmin = Math.min(pmin, S.pred.v[i] - S.Vpre); });
     line += '  预测ΔV↑=' + PS.fmt(pmin, 'V');
     const r = Math.abs(pmin) / Math.abs(S.up.dv);
-    const large = R.info.some(s => s.indexOf('大信号') >= 0) && !R.noLoop;
-    if (large) console.log('INFO ' + line + '  比值 ' + r.toFixed(2) + '（大信号工况，不作比较）');
+    const large = c.P.mode === 'cotr' && Math.abs(S.I2 - S.I1) > R.op.dIL;
+    if (large) {
+      // ESR 阶跃大于纹波时进入连续触发区。用开关级瞬时跌落和 LTspice 对照（t_spice.py sw 3 10）。
+      const min = S.rec.vo.reduce((a, v, i) => S.rec.t[i] >= S.T1 && S.rec.t[i] < S.T2 ? Math.min(a, v) : a, Infinity);
+      const drop = S.Vpre - min;
+      ok(drop > 0 && drop < c.P.Rc * (S.I2 - S.I1) + R.op.dIL * c.P.Rc && S.up.dv < 0,
+        line + '  大信号，含纹波瞬时跌落 ' + PS.fmt(drop, 'V'));
+    }
     else ok(r > 0.6 && r < 1.6, line + '  比值 ' + r.toFixed(2));
-  } else console.log('INFO ' + line + '  （无预测）' + (S.predErr || ''));
+  } else ok(false, line + '  缺少小信号预测 ' + (S.predErr || ''));
   if (R.warn.length) console.log('     警告: ' + R.warn.join(' | '));
   ok(Math.abs(eDC) < (c.P.mode === 'cotr' && c.P.compType === 'none' ? 3 : 0.6), c.name + ' 稳态输出误差 ' + eDC.toFixed(3) + '%');
 }

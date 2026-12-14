@@ -15,15 +15,15 @@ UI.renderTune = function (R) {
     } else P.manual = false;
     UI.tuneKey = null; UI.buildForm(); UI.render();
   };
-  if (R.fatal || R.noLoop) { box.innerHTML = '<p class="hint">当前模式没有可调的外环补偿器。</p>'; UI.tuneKey = null; return; }
+  if ((R.fatal && !(P.manual && R.kd)) || R.noLoop) { box.innerHTML = '<p class="hint">当前模式没有可调的外环补偿器。</p>'; UI.tuneKey = null; return; }
   if (!P.manual) {
     box.innerHTML = '<p class="hint">勾选“启用”后，以当前自动设计结果为起点，拖动滑杆调整 fc 与各零点/极点，Bode 图、裕度和元件值实时刷新。' + (P.mode === 'acm' ? '（ACM 只微调电压外环，电流内环保持自动设计）' : '') + '</p>';
     UI.tuneKey = null; return;
   }
   const ota3 = P.family === 'ota' && P.impl !== 'digital';
-  const key = [P.m.type, P.family, P.impl, P.fs].join('|');
+  const key = [P.m.type, P.family, P.impl, P.fs, R.fmin].join('|');
   const lo = R.fmin, hi = P.fs * 2;
-  const items = [['fc', '穿越频率 fc', P.fs / 2000, P.fs / 2]];
+  const items = [['fc', '穿越频率 fc', P.fs / 2000, P.fs * (P.impl === 'digital' ? 0.499 : 0.5)]];
   if (P.m.type >= 2) items.push(['fz1', '零点 fz1', lo, hi], ['fp1', '极点 fp1', lo, hi]);
   if (P.m.type >= 3) { items.push(['fz2', ota3 ? 'Cff 零点 fz2' : '零点 fz2', lo, hi]); if (!ota3) items.push(['fp2', '极点 fp2', lo, hi]); }
   const get = k => k === 'fc' ? P.fc : P.m[k], put = (k, v) => { if (k === 'fc') P.fc = v; else P.m[k] = v; };
@@ -37,7 +37,11 @@ UI.renderTune = function (R) {
     $('tune-type').onchange = e => { P.m.type = +e.target.value; UI.render(); };
     items.forEach(([k]) => {
       const s = $('tn-' + k), a = +s.dataset.a, b = +s.dataset.b;
-      s.oninput = () => { put(k, Math.pow(10, Math.log10(a) + s.value / 1000 * (Math.log10(b) - Math.log10(a)))); UI.render(); };
+      s.oninput = () => {
+        put(k, Math.pow(10, Math.log10(a) + s.value / 1000 * (Math.log10(b) - Math.log10(a))));
+        if (k === 'fc') $('f-fc').value = PS.fmt(P.fc, '', 4).replace(' ', '');
+        UI.render();
+      };
     });
     PS.annotate(box);
   }
